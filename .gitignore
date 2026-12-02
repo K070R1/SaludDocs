@@ -13,3 +13,8 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# APK y claves de firma
+/app/release/
+*.jks
+*.keystore
