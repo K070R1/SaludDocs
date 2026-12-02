@@ -26,21 +26,17 @@ service cloud.firestore {
       allow list, create, update, delete: if false;
     }
 
-
-    // Nombres visibles de los administradores
+    // Nombres visibles de los administradores.
     match /administradores_publicos/{administradorId} {
 
-      // Los usuarios autenticados pueden consultar el nombre
       allow get: if estaAutenticado();
 
-      // No se permite listar ni modificar desde la aplicación
       allow list, create, update, delete: if false;
     }
 
-
     match /documentos/{documentoId} {
 
-      // Registrar documentos nuevos.
+      // Registrar documentos nuevos y permitir archivos PDF.
       allow create: if estaAutenticado()
         && request.resource.data.usuarioId == request.auth.uid
         && request.resource.data.estado == "Pendiente"
@@ -56,8 +52,18 @@ service cloud.firestore {
           "tipo",
           "estado",
           "fechaCarga",
-          "usuarioId"
-        ]);
+          "usuarioId",
+          "archivoLocal"
+        ])
+        && (
+          !("archivoLocal" in request.resource.data)
+          || (
+            request.resource.data.archivoLocal is string
+            && request.resource.data.archivoLocal.matches(
+              '^[0-9a-fA-F-]{36}[.]pdf$'
+            )
+          )
+        );
 
       // El funcionario ve sus documentos.
       // El administrador puede revisar todos.
