@@ -12,6 +12,7 @@ import com.saluddocs.app.ui.screens.HomeScreen
 import com.saluddocs.app.ui.screens.LoginScreen
 import com.saluddocs.app.ui.screens.SubirDocumentoScreen
 import com.saluddocs.app.ui.screens.RevisarDocumentosScreen
+import com.saluddocs.app.ui.screens.MedicamentosScreen
 
 @Composable
 fun AppNavigation() {
@@ -46,6 +47,9 @@ fun AppNavigation() {
             },
             onDocumentosLocales = {
                 pantallaActual = "documentos_locales"
+            },
+            onMedicamentos = {
+                pantallaActual = "medicamentos"
             }
         )
 
@@ -70,8 +74,15 @@ fun AppNavigation() {
             }
         )
 
-        // Nuevo CRUD local con Room
+        // CRUD local con Room
         "documentos_locales" -> DocumentosLocalesScreen(
+            onVolver = {
+                pantallaActual = "home"
+            }
+        )
+
+        // Consulta de API externa con Retrofit
+        "medicamentos" -> MedicamentosScreen(
             onVolver = {
                 pantallaActual = "home"
             }

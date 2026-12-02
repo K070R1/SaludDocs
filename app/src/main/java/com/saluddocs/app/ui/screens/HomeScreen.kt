@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -39,7 +40,8 @@ fun HomeScreen(
     onMisDocumentos: () -> Unit,
     onSubirDocumento: () -> Unit,
     onRevisarDocumentos: () -> Unit,
-    onDocumentosLocales: () -> Unit
+    onDocumentosLocales: () -> Unit,
+    onMedicamentos: () -> Unit
 ) {
     val repository = remember { UsuarioRepository() }
 
@@ -50,6 +52,7 @@ fun HomeScreen(
     var mostrarPrimera by remember { mutableStateOf(false) }
     var mostrarSegunda by remember { mutableStateOf(false) }
     var mostrarTercera by remember { mutableStateOf(false) }
+    var mostrarCuarta by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         repository.obtenerRol { rolObtenido, error ->
@@ -59,12 +62,13 @@ fun HomeScreen(
         }
     }
 
-    // Animación escalonada al entrar al menú
+    // Animación escalonada del menú
     LaunchedEffect(cargando, rol, mensaje) {
         if (!cargando && mensaje.isEmpty() && rol != null) {
             mostrarPrimera = false
             mostrarSegunda = false
             mostrarTercera = false
+            mostrarCuarta = false
 
             delay(300)
             mostrarPrimera = true
@@ -74,6 +78,9 @@ fun HomeScreen(
 
             delay(500)
             mostrarTercera = true
+
+            delay(500)
+            mostrarCuarta = true
         }
     }
 
@@ -168,6 +175,7 @@ fun HomeScreen(
             ) {
                 CircularProgressIndicator(color = AzulSalud)
             }
+
         } else if (mensaje.isNotEmpty()) {
             Card(
                 colors = CardDefaults.cardColors(
@@ -180,6 +188,7 @@ fun HomeScreen(
                     modifier = Modifier.padding(16.dp)
                 )
             }
+
         } else {
             Text(
                 text = "¿Qué deseas hacer?",
@@ -248,6 +257,23 @@ fun HomeScreen(
                     descripcion = "Registra, consulta, edita y elimina documentos en el dispositivo",
                     icono = Icons.Default.Folder,
                     onClick = onDocumentosLocales
+                )
+            }
+
+            // Nueva opción: API externa con Retrofit
+            AnimatedVisibility(
+                visible = mostrarCuarta,
+                enter = fadeIn(tween(900)) +
+                        slideInVertically(
+                            initialOffsetY = { it },
+                            animationSpec = tween(900)
+                        )
+            ) {
+                OpcionSaludDocs(
+                    titulo = "Consultar medicamentos",
+                    descripcion = "Consulta información de medicamentos desde openFDA",
+                    icono = Icons.Default.MedicalServices,
+                    onClick = onMedicamentos
                 )
             }
         }
