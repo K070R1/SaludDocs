@@ -67,4 +67,27 @@ class ValidadorDocumentoTest {
             resultado
         )
     }
+
+    @Test
+    fun nombreDeTresCaracteres_esValido() {
+        val resultado = ValidadorDocumento.validar(
+            nombre = "ABC",
+            tipo = "Contrato"
+        )
+
+        assertNull(resultado)
+    }
+
+    @Test
+    fun tipoConEspacios_muestraError() {
+        val resultado = ValidadorDocumento.validar(
+            nombre = "Examen medico",
+            tipo = "   "
+        )
+
+        assertEquals(
+            "El tipo de documento es obligatorio.",
+            resultado
+        )
+    }
 }
