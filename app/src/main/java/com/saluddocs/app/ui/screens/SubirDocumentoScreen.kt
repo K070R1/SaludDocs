@@ -1,55 +1,61 @@
 package com.saluddocs.app.ui.screens
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.graphics.RectF
+import android.graphics.pdf.PdfDocument
 import android.net.Uri
+import android.os.Build
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import com.google.firebase.auth.FirebaseAuth
 import com.saluddocs.app.repository.DocumentoRepository
-
-private val AzulSubir = Color(0xFF1769AA)
-private val AzulClaroSubir = Color(0xFFE4F1FF)
-private val FondoSubir = Color(0xFFF5F8FC)
-private val TextoSubir = Color(0xFF203248)
-private val TextoSecundarioSubir = Color(0xFF64748B)
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 
 @Composable
-fun SubirDocumentoScreen(
-    onVolver: () -> Unit
-) {
+fun SubirDocumentoScreen(onVolver: () -> Unit) {
+
     val context = LocalContext.current
     val repository = remember { DocumentoRepository() }
+    val scope = rememberCoroutineScope()
 
-    var archivoSeleccionado by remember {
-        mutableStateOf<Uri?>(null)
+    var captura by rememberSaveable {
+        mutableStateOf<String?>(null)
     }
 
-    var nombreArchivo by remember {
+    var foto by rememberSaveable {
+        mutableStateOf<String?>(null)
+    }
+
+    var pdf by rememberSaveable {
+        mutableStateOf<String?>(null)
+    }
+
+    var nombre by rememberSaveable {
         mutableStateOf("")
     }
 
-    var mensaje by remember {
+    var mensaje by rememberSaveable {
         mutableStateOf("")
     }
 
@@ -57,314 +63,479 @@ fun SubirDocumentoScreen(
         mutableStateOf(false)
     }
 
-    val selectorArchivo = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+    var vistaPrevia by remember {
+        mutableStateOf<Bitmap?>(null)
+    }
+
+    // Cargar vista previa de la fotografía
+    LaunchedEffect(foto) {
+        vistaPrevia = foto?.let { ruta ->
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    leerFoto(File(ruta))
+                }.getOrNull()
+            }
+        }
+    }
+
+    // Abrir cámara del dispositivo
+    val camara = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { resultado ->
+
+        val ruta = captura
+        captura = null
+
+        if (
+            resultado &&
+            ruta != null &&
+            File(ruta).length() > 0
+        ) {
+            foto?.let { File(it).delete() }
+
+            foto = ruta
+            pdf = null
+            nombre = "Documento_${System.currentTimeMillis()}.pdf"
+            mensaje = "Fotografía capturada correctamente"
+
+        } else {
+            ruta?.let { File(it).delete() }
+            mensaje = "Captura cancelada"
+        }
+    }
+
+    // Seleccionar un PDF existente
+    val selector = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
     ) { uri ->
 
-        archivoSeleccionado = uri
-        nombreArchivo = ""
-
         if (uri != null) {
-            context.contentResolver.query(
-                uri,
-                arrayOf(OpenableColumns.DISPLAY_NAME),
-                null,
-                null,
-                null
-            )?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    nombreArchivo = cursor.getString(0) ?: ""
-                }
-            }
+            try {
+                context.contentResolver
+                    .takePersistableUriPermission(
+                        uri,
+                        android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
 
-            mensaje = "Archivo seleccionado correctamente"
-        } else {
-            mensaje = "No se seleccionó ningún archivo"
+                nombre = context.contentResolver.query(
+                    uri,
+                    arrayOf(OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null
+                )?.use {
+                    if (it.moveToFirst()) {
+                        it.getString(0)
+                    } else {
+                        null
+                    }
+                } ?: "Documento.pdf"
+
+                foto?.let { File(it).delete() }
+
+                foto = null
+                pdf = uri.toString()
+                mensaje = "PDF seleccionado correctamente"
+
+            } catch (e: Exception) {
+                mensaje = "No se pudo seleccionar el PDF"
+            }
         }
     }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(FondoSubir)
-            .padding(20.dp),
+            .background(Color(0xFFF5F8FC))
+            .padding(20.dp)
+            .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
 
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = Color(0xFF1769AA)
+            )
         ) {
-
-            // Encabezado azul
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = AzulSubir
-                )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.UploadFile,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(28.dp)
-                        )
-
-                        Text(
-                            text = "Subir documento",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                    }
-
-                    Text(
-                        text = "Registra un documento para su revisión.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color(0xFFD9EDFF)
-                    )
-                }
-            }
-
-            // Tarjeta de selección
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = Color.White
-                ),
-                elevation = CardDefaults.cardElevation(
-                    defaultElevation = 3.dp
+                Text(
+                    text = "Subir documento",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = Color.White
                 )
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
 
-                    Box(
-                        modifier = Modifier
-                            .size(76.dp)
-                            .background(
-                                AzulClaroSubir,
-                                RoundedCornerShape(20.dp)
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Description,
-                            contentDescription = null,
-                            tint = AzulSubir,
-                            modifier = Modifier.size(40.dp)
-                        )
-                    }
-
-                    Text(
-                        text = "Selecciona tu documento PDF",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = TextoSubir
-                    )
-
-                    Text(
-                        text = "Busca un archivo PDF en tu dispositivo para registrar sus datos.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextoSecundarioSubir
-                    )
-
-                    // Archivo seleccionado
-                    if (archivoSeleccionado != null) {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            color = FondoSubir,
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Description,
-                                    contentDescription = null,
-                                    tint = AzulSubir
-                                )
-
-                                Column(
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text(
-                                        text = nombreArchivo.ifBlank {
-                                            "Archivo sin nombre"
-                                        },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = TextoSubir,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-
-                                    Text(
-                                        text = "Archivo seleccionado",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = TextoSecundarioSubir
-                                    )
-                                }
-
-                                Icon(
-                                    imageVector = Icons.Default.CheckCircle,
-                                    contentDescription = null,
-                                    tint = Color(0xFF15803D)
-                                )
-                            }
-                        }
-                    }
-
-                    // Seleccionar archivo
-                    Button(
-                        onClick = {
-                            if (!guardando) {
-                                selectorArchivo.launch("application/pdf")
-                            }
-                        },
-                        enabled = !guardando,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = AzulSubir
-                        )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.FolderOpen,
-                            contentDescription = null
-                        )
-
-                        Spacer(modifier = Modifier.width(8.dp))
-
-                        Text("Seleccionar archivo")
-                    }
-
-                    // Guardar en Firestore
-                    if (archivoSeleccionado != null) {
-                        Button(
-                            onClick = {
-                                if (!guardando) {
-                                    if (nombreArchivo.isBlank()) {
-                                        mensaje = "No se pudo obtener el nombre del archivo"
-                                    } else {
-                                        guardando = true
-                                        mensaje = "Registrando documento..."
-
-                                        repository.guardarDocumento(
-                                            nombre = nombreArchivo,
-                                            tipo = "PDF"
-                                        ) { exitoso, respuesta ->
-
-                                            guardando = false
-
-                                            mensaje = if (exitoso) {
-                                                "Registro guardado en Firestore. " +
-                                                        "El PDF todavía no se ha subido."
-                                            } else {
-                                                respuesta
-                                            }
-                                        }
-                                    }
-                                }
-                            },
-                            enabled = !guardando,
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = AzulClaroSubir,
-                                contentColor = AzulSubir
-                            )
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Save,
-                                contentDescription = null
-                            )
-
-                            Spacer(modifier = Modifier.width(8.dp))
-
-                            Text("Guardar documento")
-                        }
-                    }
-
-                    if (guardando) {
-                        CircularProgressIndicator(
-                            color = AzulSubir
-                        )
-                    }
-
-                    if (mensaje.isNotEmpty()) {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            color = FondoSubir,
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text(
-                                text = mensaje,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextoSubir,
-                                modifier = Modifier.padding(14.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Aviso importante
-            Row(
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Info,
-                    contentDescription = null,
-                    tint = TextoSecundarioSubir
-                )
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = "Por ahora se registra el nombre y tipo del documento " +
-                            "en Firestore. El archivo PDF todavía no se almacena.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextoSecundarioSubir
+                    text = "Selecciona un PDF o fotografía un documento",
+                    color = Color.White
                 )
             }
         }
 
-        // Volver al menú
-        OutlinedButton(
-            onClick = onVolver,
+        // Botón para abrir la cámara
+        Button(
+            onClick = {
+                try {
+                    val carpeta = File(
+                        context.cacheDir,
+                        "capturas"
+                    ).apply {
+                        mkdirs()
+                    }
+
+                    val archivo = File.createTempFile(
+                        "foto_",
+                        ".jpg",
+                        carpeta
+                    )
+
+                    captura = archivo.absolutePath
+
+                    val uri = FileProvider.getUriForFile(
+                        context,
+                        "${context.packageName}.files",
+                        archivo
+                    )
+
+                    camara.launch(uri)
+
+                } catch (e: Exception) {
+                    captura?.let { File(it).delete() }
+                    captura = null
+                    mensaje = "No se pudo abrir la cámara"
+                }
+            },
+            enabled = !guardando,
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.outlinedButtonColors(
-                contentColor = AzulSubir
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color(0xFF1769AA)
             )
         ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = null
+            Text(
+                if (foto == null) {
+                    "Tomar fotografía"
+                } else {
+                    "Repetir fotografía"
+                }
+            )
+        }
+
+        // Botón para seleccionar PDF
+        OutlinedButton(
+            onClick = {
+                selector.launch(arrayOf("application/pdf"))
+            },
+            enabled = !guardando,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Seleccionar PDF")
+        }
+
+        // Mostrar fotografía capturada
+        vistaPrevia?.let { imagen ->
+
+            Card(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp)
+                ) {
+
+                    Text(
+                        text = "Vista previa",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Image(
+                        bitmap = imagen.asImageBitmap(),
+                        contentDescription = "Fotografía del documento",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(260.dp)
+                    )
+                }
+            }
+        }
+
+        if (foto != null || pdf != null) {
+
+            OutlinedTextField(
+                value = nombre,
+                onValueChange = { nombre = it },
+                label = {
+                    Text("Nombre del documento")
+                },
+                enabled = !guardando,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
             )
 
-            Spacer(modifier = Modifier.width(8.dp))
+            // Guardar documento
+            Button(
+                onClick = {
 
+                    val uid = FirebaseAuth
+                        .getInstance()
+                        .currentUser?.uid
+
+                    if (uid == null || nombre.isBlank()) {
+
+                        mensaje = "Inicia sesión e ingresa un nombre"
+
+                    } else {
+
+                        guardando = true
+
+                        val id = UUID.randomUUID()
+                            .toString() + ".pdf"
+
+                        val carpeta = File(
+                            context.filesDir,
+                            "documentos/$uid"
+                        ).apply {
+                            mkdirs()
+                        }
+
+                        val destino = File(carpeta, id)
+
+                        val rutaFoto = foto
+                        val uriPdf = pdf
+
+                        val nombreFinal = nombre.trim().let {
+                            if (it.endsWith(".pdf", true)) {
+                                it
+                            } else {
+                                "$it.pdf"
+                            }
+                        }
+
+                        scope.launch {
+
+                            try {
+
+                                withContext(Dispatchers.IO) {
+
+                                    if (rutaFoto != null) {
+
+                                        crearPdf(
+                                            File(rutaFoto),
+                                            destino
+                                        )
+
+                                    } else {
+
+                                        context.contentResolver
+                                            .openInputStream(
+                                                Uri.parse(
+                                                    requireNotNull(uriPdf)
+                                                )
+                                            )?.use { entrada ->
+
+                                                destino.outputStream()
+                                                    .use { salida ->
+                                                        entrada.copyTo(salida)
+                                                    }
+
+                                            } ?: error("PDF no disponible")
+                                    }
+
+                                    check(destino.length() > 0)
+                                }
+
+                                repository.guardarDocumento(
+                                    nombre = nombreFinal,
+                                    tipo = "PDF",
+                                    archivoLocal = id
+                                ) { correcto, respuesta ->
+
+                                    guardando = false
+                                    mensaje = respuesta
+
+                                    if (correcto) {
+
+                                        foto?.let {
+                                            File(it).delete()
+                                        }
+
+                                        foto = null
+                                        pdf = null
+                                        nombre = ""
+
+                                    } else {
+                                        destino.delete()
+                                    }
+                                }
+
+                            } catch (
+                                e: kotlinx.coroutines.CancellationException
+                            ) {
+                                throw e
+
+                            } catch (e: Exception) {
+
+                                destino.delete()
+                                guardando = false
+
+                                mensaje =
+                                    "No se pudo guardar el archivo: ${e.message}"
+                            }
+                        }
+                    }
+                },
+                enabled = !guardando,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF1769AA)
+                )
+            ) {
+                Text("Guardar documento")
+            }
+        }
+
+        if (guardando) {
+            CircularProgressIndicator()
+            Text("Guardando documento...")
+        }
+
+        if (mensaje.isNotBlank()) {
+            Card(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = mensaje,
+                    modifier = Modifier.padding(16.dp)
+                )
+            }
+        }
+
+        Text(
+            text = "El PDF se guarda en este dispositivo y su registro en Firestore.",
+            style = MaterialTheme.typography.bodySmall
+        )
+
+        OutlinedButton(
+            onClick = onVolver,
+            enabled = !guardando,
+            modifier = Modifier.fillMaxWidth()
+        ) {
             Text("Volver al menú")
         }
+    }
+}
+
+// Leer fotografía y reducir su tamaño en memoria
+private fun leerFoto(archivo: File): Bitmap {
+
+    if (Build.VERSION.SDK_INT >= 28) {
+
+        return ImageDecoder.decodeBitmap(
+            ImageDecoder.createSource(archivo)
+        ) { decoder, info, _ ->
+
+            val mayor = maxOf(
+                info.size.width,
+                info.size.height
+            )
+
+            decoder.setTargetSampleSize(
+                maxOf(1, (mayor + 1999) / 2000)
+            )
+
+            decoder.allocator =
+                ImageDecoder.ALLOCATOR_SOFTWARE
+        }
+    }
+
+    val opciones = BitmapFactory.Options().apply {
+        inJustDecodeBounds = true
+    }
+
+    BitmapFactory.decodeFile(
+        archivo.path,
+        opciones
+    )
+
+    opciones.inJustDecodeBounds = false
+
+    opciones.inSampleSize = maxOf(
+        1,
+        (
+                maxOf(
+                    opciones.outWidth,
+                    opciones.outHeight
+                ) + 1999
+                ) / 2000
+    )
+
+    return requireNotNull(
+        BitmapFactory.decodeFile(
+            archivo.path,
+            opciones
+        )
+    )
+}
+
+// Convertir fotografía a PDF
+private fun crearPdf(
+    foto: File,
+    destino: File
+) {
+
+    val bitmap = leerFoto(foto)
+    val documento = PdfDocument()
+
+    try {
+
+        val informacionPagina =
+            PdfDocument.PageInfo.Builder(
+                595,
+                842,
+                1
+            ).create()
+
+        val pagina = documento.startPage(
+            informacionPagina
+        )
+
+        val escala = minOf(
+            555f / bitmap.width,
+            802f / bitmap.height
+        )
+
+        val ancho = bitmap.width * escala
+        val alto = bitmap.height * escala
+
+        val x = (595 - ancho) / 2
+        val y = (842 - alto) / 2
+
+        pagina.canvas.drawBitmap(
+            bitmap,
+            null,
+            RectF(
+                x,
+                y,
+                x + ancho,
+                y + alto
+            ),
+            null
+        )
+
+        documento.finishPage(pagina)
+
+        destino.outputStream().use {
+            documento.writeTo(it)
+        }
+
+    } finally {
+
+        documento.close()
+        bitmap.recycle()
     }
 }

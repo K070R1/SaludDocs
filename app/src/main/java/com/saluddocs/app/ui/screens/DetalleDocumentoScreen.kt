@@ -1,5 +1,7 @@
 package com.saluddocs.app.ui.screens
 
+import android.content.Intent
+import androidx.core.content.FileProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -14,11 +16,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.google.firebase.Timestamp
+import com.google.firebase.auth.FirebaseAuth
 import com.saluddocs.app.repository.UsuarioRepository
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -33,12 +38,46 @@ fun DetalleDocumentoScreen(
     documento: Map<String, Any>,
     onVolver: () -> Unit
 ) {
+
+    val context = LocalContext.current
+
     val nombre = documento["nombre"] as? String ?: "Sin nombre"
     val tipo = documento["tipo"] as? String ?: "Sin tipo"
     val estado = documento["estado"] as? String ?: "Sin estado"
     val fecha = documento["fechaCarga"] as? Timestamp
     val fechaRevision = documento["fechaRevision"] as? Timestamp
     val revisadoPor = documento["revisadoPor"] as? String
+
+    val archivoLocal = documento["archivoLocal"] as? String
+    val propietario = documento["usuarioId"] as? String
+
+    val usuarioId = FirebaseAuth.getInstance()
+        .currentUser?.uid
+
+    var mensajeArchivo by remember {
+        mutableStateOf("")
+    }
+
+    // Buscar el PDF guardado en el dispositivo
+    val archivoPdf = if (
+        usuarioId != null &&
+        propietario == usuarioId &&
+        archivoLocal != null &&
+        archivoLocal.matches(
+            Regex("[0-9a-fA-F-]{36}\\.pdf")
+        )
+    ) {
+        File(
+            context.filesDir,
+            "documentos/$usuarioId/$archivoLocal"
+        )
+    } else {
+        null
+    }
+
+    val archivoDisponible =
+        archivoPdf?.isFile == true &&
+                archivoPdf.length() > 0
 
     var nombreAdministrador by remember(revisadoPor) {
         mutableStateOf<String?>(null)
@@ -78,7 +117,6 @@ fun DetalleDocumentoScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
 
-        // Contenido desplazable
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -98,6 +136,7 @@ fun DetalleDocumentoScreen(
                     modifier = Modifier.padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -125,7 +164,7 @@ fun DetalleDocumentoScreen(
                 }
             }
 
-            // Tarjeta de información
+            // Información del documento
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
@@ -136,16 +175,17 @@ fun DetalleDocumentoScreen(
                     defaultElevation = 3.dp
                 )
             ) {
+
                 Column(
                     modifier = Modifier.padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
 
-                    // Nombre e icono del documento
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
+
                         Box(
                             modifier = Modifier
                                 .size(58.dp)
@@ -167,6 +207,7 @@ fun DetalleDocumentoScreen(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
+
                             Text(
                                 text = nombre,
                                 style = MaterialTheme.typography.titleLarge,
@@ -188,16 +229,16 @@ fun DetalleDocumentoScreen(
                         color = Color(0xFFE2E8F0)
                     )
 
-                    // Fecha de registro
                     CampoDetalle(
                         titulo = "Fecha de registro",
                         valor = fechaTexto
                     )
 
-                    // Estado
+                    // Estado del documento
                     Column(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+
                         Text(
                             text = "Estado del documento",
                             style = MaterialTheme.typography.labelMedium,
@@ -208,9 +249,11 @@ fun DetalleDocumentoScreen(
                     }
 
                     // Historial de revisión
-                    if (fechaRevisionTexto != null ||
+                    if (
+                        fechaRevisionTexto != null ||
                         !revisadoPor.isNullOrBlank()
                     ) {
+
                         HorizontalDivider(
                             color = Color(0xFFE2E8F0)
                         )
@@ -223,6 +266,7 @@ fun DetalleDocumentoScreen(
                         )
 
                         if (fechaRevisionTexto != null) {
+
                             CampoDetalle(
                                 titulo = "Fecha de revisión",
                                 valor = fechaRevisionTexto
@@ -230,6 +274,7 @@ fun DetalleDocumentoScreen(
                         }
 
                         if (!revisadoPor.isNullOrBlank()) {
+
                             CampoDetalle(
                                 titulo = "Revisado por",
                                 valor = nombreAdministrador
@@ -238,36 +283,138 @@ fun DetalleDocumentoScreen(
                         }
                     }
 
-                    // Aviso sobre el archivo PDF
-                    Surface(
-                        color = Color(0xFFF1F5F9),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    HorizontalDivider(
+                        color = Color(0xFFE2E8F0)
+                    )
+
+                    // Archivo PDF
+                    if (archivoDisponible) {
+
+                        Surface(
+                            color = AzulClaroDetalle,
+                            shape = RoundedCornerShape(14.dp)
                         ) {
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+
+                                Icon(
+                                    imageVector = Icons.Default.Description,
+                                    contentDescription = null,
+                                    tint = AzulDetalle
+                                )
+
+                                Text(
+                                    text = "Archivo PDF disponible",
+                                    color = AzulDetalle,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+
+                        // Abrir PDF
+                        Button(
+                            onClick = {
+
+                                try {
+
+                                    val uri = FileProvider.getUriForFile(
+                                        context,
+                                        "${context.packageName}.files",
+                                        requireNotNull(archivoPdf)
+                                    )
+
+                                    val intent = Intent(
+                                        Intent.ACTION_VIEW
+                                    ).apply {
+
+                                        setDataAndType(
+                                            uri,
+                                            "application/pdf"
+                                        )
+
+                                        addFlags(
+                                            Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                        )
+                                    }
+
+                                    context.startActivity(intent)
+
+                                    mensajeArchivo = ""
+
+                                } catch (e: Exception) {
+
+                                    mensajeArchivo =
+                                        "No se pudo abrir el PDF. Comprueba que tienes un lector PDF instalado."
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = AzulDetalle
+                            )
+                        ) {
+
                             Icon(
-                                imageVector = Icons.Default.Info,
-                                contentDescription = null,
-                                tint = TextoSecundarioDetalle
+                                imageVector = Icons.Default.Description,
+                                contentDescription = null
                             )
 
-                            Text(
-                                text = "Archivo PDF todavía no disponible",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextoSecundarioDetalle
+                            Spacer(
+                                modifier = Modifier.width(8.dp)
                             )
+
+                            Text("Abrir documento PDF")
                         }
+
+                    } else {
+
+                        Surface(
+                            color = Color(0xFFF1F5F9),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+
+                                Icon(
+                                    imageVector = Icons.Default.Info,
+                                    contentDescription = null,
+                                    tint = TextoSecundarioDetalle
+                                )
+
+                                Text(
+                                    text = "Archivo PDF no disponible en este dispositivo",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextoSecundarioDetalle
+                                )
+                            }
+                        }
+                    }
+
+                    if (mensajeArchivo.isNotBlank()) {
+
+                        Text(
+                            text = mensajeArchivo,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
                 }
             }
         }
 
-        // Botón de regreso
+        // Volver a Mis documentos
         OutlinedButton(
             onClick = onVolver,
             modifier = Modifier.fillMaxWidth(),
@@ -276,6 +423,7 @@ fun DetalleDocumentoScreen(
                 contentColor = AzulDetalle
             )
         ) {
+
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                 contentDescription = null
@@ -293,9 +441,11 @@ private fun CampoDetalle(
     titulo: String,
     valor: String
 ) {
+
     Column(
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
+
         Text(
             text = titulo,
             style = MaterialTheme.typography.labelMedium,

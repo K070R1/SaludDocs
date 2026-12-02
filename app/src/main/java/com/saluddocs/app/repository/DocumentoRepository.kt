@@ -13,6 +13,7 @@ class DocumentoRepository {
     fun guardarDocumento(
         nombre: String,
         tipo: String,
+        archivoLocal: String? = null,
         onResultado: (Boolean, String) -> Unit
     ) {
         val usuarioId = auth.currentUser?.uid
@@ -22,7 +23,7 @@ class DocumentoRepository {
             return
         }
 
-        val documento = hashMapOf(
+        val documento = hashMapOf<String, Any>(
             "nombre" to nombre,
             "tipo" to tipo,
             "estado" to "Pendiente",
@@ -30,13 +31,23 @@ class DocumentoRepository {
             "usuarioId" to usuarioId
         )
 
+        if (archivoLocal != null) {
+            documento["archivoLocal"] = archivoLocal
+        }
+
         db.collection("documentos")
             .add(documento)
             .addOnSuccessListener {
-                onResultado(true, "Documento registrado correctamente")
+                onResultado(
+                    true,
+                    "Documento registrado correctamente"
+                )
             }
             .addOnFailureListener {
-                onResultado(false, "Error al guardar: ${it.message}")
+                onResultado(
+                    false,
+                    "Error al guardar: ${it.message}"
+                )
             }
     }
 
@@ -98,8 +109,7 @@ class DocumentoRepository {
             }
     }
 
-
-    // Aprobar o rechazar un documento y registrar su revisión
+    // Aprobar o rechazar un documento
     fun actualizarEstadoDocumento(
         documentoId: String,
         nuevoEstado: String,
@@ -144,7 +154,4 @@ class DocumentoRepository {
                 )
             }
     }
-
-
 }
-
